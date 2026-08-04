@@ -12,7 +12,9 @@ use App\Livewire\Auth\Register;
 use App\Livewire\Auth\Verify;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
 
 Route::get('/', Home::class)->name('home');
@@ -62,13 +64,24 @@ Route::get('/auth/callback', function () {
                 'name' => $user->name,
                 'email' => $user->email,
                 'google_id' => $user->id,
-                'password' => encrypt('123456dummy')
+                // Google users never sign in with a password. Store a random,
+                // properly hashed value so the column is populated with something
+                // unusable rather than a shared, reversible constant.
+                'password' => Hash::make(Str::random(64)),
             ]);
 
             Auth::login($newUser);
             return redirect('/');
         }
     } catch (Exception $e) {
-        dd($e->getMessage());
+        // Previously dd($e->getMessage()), which dumped the raw exception to the
+        // browser. A user who already registered with email/password and then uses
+        // "Sign in with Google" hits the unique constraint on users.email, so this
+        // leaked SQL and schema details on an ordinary user action.
+        report($e);
+
+        return redirect()->route('login')->withErrors([
+            'email' => 'Could not sign you in with Google. If you already have an account with this email address, sign in with your password instead.',
+        ]);
     }
 });
